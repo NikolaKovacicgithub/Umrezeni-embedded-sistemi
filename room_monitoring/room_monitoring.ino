@@ -10,31 +10,34 @@
 #define GAS_PIN 34
 #define FIRE_PIN 25
 
-const char* ssid = ".......";
-const char* password = ".....";
+const char* ssid = "12345678";
+const char* password = "12345678";
 
 // MQTT broker
 const char* mqtt_server = "broker.hivemq.com";
 const int mqtt_port = 1883;
 const char* mqtt_topic = "ues/nikola/room_node_01/sensors";
 
+// WiFi and MQTT  objects
 WiFiClient espClient;
 PubSubClient client(espClient);
 
-// Flame detekcija
+// Flame detection
 unsigned long lastFireDetection = 0;
-const unsigned long fireHoldTime = 7000; // 10 sekundi
+const unsigned long fireHoldTime = 7000; // 7 sec
 
-// MQTT slanje
+// MQTT sending
 unsigned long lastPublishTime = 0;
-const unsigned long publishInterval = 2000; // 5 sekundi
+const unsigned long publishInterval = 2000; // 2 sec
 
+// Connecting to WiFi
 void connectToWiFi() {
   if (WiFi.status() == WL_CONNECTED) {
     return;
   }
 
-  Serial.print("Povezivanje na WiFi: ");
+  // Serial print
+  Serial.print("Connecting on WiFi: ");
   Serial.println(ssid);
 
   WiFi.disconnect(true);
@@ -45,6 +48,7 @@ void connectToWiFi() {
 
   int attempts = 0;
 
+  // 30 attempts to connect on WiFi, trying this every half second
   while (WiFi.status() != WL_CONNECTED && attempts < 30) {
     delay(500);
     Serial.print(".");
@@ -54,27 +58,28 @@ void connectToWiFi() {
   Serial.println();
 
   if (WiFi.status() == WL_CONNECTED) {
-    Serial.println("WiFi konekcija uspesna.");
-    Serial.print("IP adresa: ");
+    Serial.println("WiFi connected successfully.");
+    Serial.print("IP address: ");
     Serial.println(WiFi.localIP());
   } else {
-    Serial.println("Greska: WiFi konekcija nije uspela.");
+    Serial.println("Error: WiFi couldnt connect.");
   }
 }
 
+// function for connecting on MQTT broker
 void connectToMQTT() {
   while (!client.connected()) {
-    Serial.print("Povezivanje na MQTT broker... ");
+    Serial.print("Connecting to MQTT broker... ");
 
     String clientId = "ESP32_room_node_01_";
     clientId += String(random(0xffff), HEX);
 
     if (client.connect(clientId.c_str())) {
-      Serial.println("uspesno.");
+      Serial.println("Successfully connected on mqtt broker.");
     } else {
       Serial.print("neuspesno, rc=");
       Serial.print(client.state());
-      Serial.println(" pokusavam ponovo za 3 sekunde.");
+      Serial.println(" trying again.");
       delay(3000);
     }
   }
@@ -84,25 +89,25 @@ void setup() {
   Serial.begin(115200);
   delay(1000);
 
-  Serial.println("Pokretanje sistema...");
+  Serial.println("Starting system...");
 
   Wire.begin(SDA_PIN, SCL_PIN);
 
   if (!HTS.begin()) {
-    Serial.println("Greska: HTS221 senzor nije pronadjen!");
+    Serial.println("Error: HTS221 sensor couldnt be found!");
     while (1);
   }
 
-  Serial.println("HTS221 senzor je uspesno pokrenut.");
+  Serial.println("HTS221 sensor working.");
 
-  // ESP32 ADC rezolucija: 0-4095
+  // ESP32 ADC 0-4095
   analogReadResolution(12);
 
-  // Flame senzor je digitalni ulaz
+  // Flame sensor digital
   pinMode(FIRE_PIN, INPUT);
 
+  // At the end of setup function, connect to WiFi and mqtt
   connectToWiFi();
-
   client.setServer(mqtt_server, mqtt_port);
 }
 
@@ -116,14 +121,15 @@ void loop() {
     connectToMQTT();
   }
 
+  // maintains the MQTT connection active
   client.loop();
 
-  // Flame senzor se cita stalno, bez cekanja 5 sekundi
+  // Reading flame sensor
   int fireRaw = digitalRead(FIRE_PIN);
 
-  // Flame senzor je active LOW:
-  // LOW = detektovano
-  // HIGH = nije detektovano
+  // Flame sensor:
+  // LOW = detected
+  // HIGH = not detected
   if (fireRaw == LOW) {
     lastFireDetection = millis();
   }
@@ -156,14 +162,15 @@ void loop() {
     doc["fire_detected"] = fireDetected;
     doc["status"] = status;
 
+    // converting json document from memory into text
     String jsonMessage;
     serializeJson(doc, jsonMessage);
 
-    Serial.print("Temperatura: ");
+    Serial.print("Temperature: ");
     Serial.print(temperature);
     Serial.println(" C");
 
-    Serial.print("Vlaznost: ");
+    Serial.print("Humidty: ");
     Serial.print(humidity);
     Serial.println(" %");
 
@@ -179,15 +186,15 @@ void loop() {
     Serial.print("Status: ");
     Serial.println(status);
 
-    Serial.print("Saljem MQTT poruku: ");
+    Serial.print("Sending MQTT message: ");
     Serial.println(jsonMessage);
 
     bool success = client.publish(mqtt_topic, jsonMessage.c_str());
 
     if (success) {
-      Serial.println("MQTT poruka uspesno poslata.");
+      Serial.println("MQTT message sent.");
     } else {
-      Serial.println("Greska pri slanju MQTT poruke.");
+      Serial.println("Error: MQTT message didnt send.");
     }
 
     Serial.println("----------------------");
